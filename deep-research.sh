@@ -13,6 +13,7 @@ ORCHESTRATOR="opus"
 RESEARCHER="sonnet"
 WEB_SEARCH=false
 MAX_CONCURRENT=10
+DRY_RUN=false
 
 show_help() {
     cat << 'EOF'
@@ -26,6 +27,7 @@ OPTIONS:
     -r, --researcher MODEL  Sub-agent model: opus, sonnet (default), haiku
     -c, --concurrent N      Max concurrent agents (default: 10)
     -w, --web               Enable web search for agents
+    -n, --dry-run           Show estimated cost without running
     -h, --help              Show this help
 
 EXAMPLES:
@@ -40,6 +42,9 @@ EXAMPLES:
 
     # All Opus (expensive but thorough)
     ./deep-research.sh -m opus -r opus --web "Deep analysis of X"
+
+    # Estimate cost before running
+    ./deep-research.sh --dry-run "What makes people buy vs just admire?"
 
 HOW IT WORKS:
     1. Your question goes to a coordinator agent
@@ -74,6 +79,10 @@ while [[ $# -gt 0 ]]; do
             WEB_SEARCH=true
             shift
             ;;
+        -n|--dry-run)
+            DRY_RUN=true
+            shift
+            ;;
         -c|--concurrent)
             MAX_CONCURRENT="$2"
             shift 2
@@ -87,6 +96,21 @@ done
 
 if [ -z "$QUESTION" ]; then
     show_help
+fi
+
+# Dry-run: delegate to cost.sh and exit
+if [ "$DRY_RUN" = true ]; then
+    SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+    COST_ARGS=()
+    COST_ARGS+=(-m "$ORCHESTRATOR")
+    COST_ARGS+=(-r "$RESEARCHER")
+    COST_ARGS+=(-c "$MAX_CONCURRENT")
+    if [ "$WEB_SEARCH" = true ]; then
+        COST_ARGS+=(-w)
+    fi
+    COST_ARGS+=(-v)
+    COST_ARGS+=("$QUESTION")
+    exec "${SCRIPT_DIR}/cost.sh" "${COST_ARGS[@]}"
 fi
 
 # Build allowed tools based on flags
